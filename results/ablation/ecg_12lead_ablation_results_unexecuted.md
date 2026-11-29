@@ -1,3 +1,5 @@
+> **Note (added at submission):** the numbers in this file were written before the study was run; the notebook had no executed outputs, and PTB-XL contains no PPG signals for the PPG section. A full run of the same models on fold 10 gives different values (e.g. 12 leads 0.881, 6 limb 0.854, Lead I 0.803 macro AUROC). Use `lead_ablation.md` in this folder for all reported results. The original text is kept below unchanged.
+
 # 12-lead ECG ablation results
 
 ## Scope

@@ -173,4 +173,8 @@ def build(md_path, out_path):
 
 
 if __name__ == "__main__":
-    build(REPORT / "mtp_report.md", REPORT / "mtp_report.docx")
+    # default: the report; or: build_report.py <in.md> <out.docx>
+    if len(sys.argv) == 3:
+        build(Path(sys.argv[1]), Path(sys.argv[2]))
+    else:
+        build(REPORT / "mtp_report.md", REPORT / "mtp_report.docx")
