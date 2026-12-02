@@ -1,6 +1,6 @@
-"""Build docs/report/mtp_report.docx from docs/report/mtp_report.md.
+"""Convert a Markdown document to .docx (used for docs/project_explained.md).
 
-    python scripts/build_report.py
+    python scripts/build_report.py [in.md out.docx]
 
 Supports the Markdown subset the report uses: headings, paragraphs (with
 **bold**, *italic*, `code`, <url>), bullet and numbered lists, pipe tables,
@@ -177,4 +177,4 @@ if __name__ == "__main__":
     if len(sys.argv) == 3:
         build(Path(sys.argv[1]), Path(sys.argv[2]))
     else:
-        build(REPORT / "mtp_report.md", REPORT / "mtp_report.docx")
+        build(REPORT.parent / "project_explained.md", REPORT.parent / "project_explained.docx")
