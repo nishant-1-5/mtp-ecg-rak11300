@@ -26,7 +26,7 @@ GREY = RGBColor(0x59, 0x59, 0x59)
 ACCENT = RGBColor(0x33, 0x66, 0xAA)
 BAND = RGBColor(0xEE, 0xF2, 0xF8)
 TOP = Inches(1.25)      # content starts below the title
-BOTTOM = Inches(5.45)   # usable content bottom
+BOTTOM = Inches(5.2)    # usable content bottom (footer below)
 
 
 class Deck:
@@ -173,22 +173,83 @@ class Deck:
         return s
 
     def save(self):
+        self.add_footers()
         self.prs.save(str(OUT))
         print(f"wrote {OUT} ({len(self.prs.slides)} slides)")
+
+    def add_footers(self):
+        """Slide number and a small footer on every slide except the first and last."""
+        n = len(self.prs.slides)
+        for k, s in enumerate(self.prs.slides, 1):
+            if k in (1, n) or s.slide_layout.name == "SECTION_HEADER":
+                continue
+            for text, left, align in [("IIT Mandi  ·  MTP  ·  December 2026", Inches(0.4), PP_ALIGN.LEFT),
+                                      (f"{k} / {n}", self.W - Inches(1.6), PP_ALIGN.RIGHT)]:
+                tb = s.shapes.add_textbox(left, self.H - Inches(0.36), Inches(3.2) if align == PP_ALIGN.LEFT
+                                          else Inches(1.2), Inches(0.3))
+                p = tb.text_frame.paragraphs[0]
+                p.alignment = align
+                r = p.add_run()
+                r.text = text
+                r.font.size = Pt(9)
+                r.font.color.rgb = RGBColor(0x8C, 0x8C, 0x8C)
+
+    def title_slide(self):
+        s = self.prs.slides.add_slide(self.prs.slide_layouts[10])  # BLANK
+        W = self.W
+        self.picture(s, FIG / "iitmandi_logo.png", int(W / 2 - Inches(0.65)), Inches(0.25), Inches(1.3),
+                     Inches(1.05))
+
+        def line(top, height, text, size, bold=False, italic=False, color=DARK):
+            tb = s.shapes.add_textbox(Inches(0.6), top, W - Inches(1.2), height)
+            tf = tb.text_frame
+            tf.word_wrap = True
+            for j, part in enumerate(text.split("\n")):
+                p = tf.paragraphs[0] if j == 0 else tf.add_paragraph()
+                p.alignment = PP_ALIGN.CENTER
+                r = p.add_run()
+                r.text = part
+                r.font.size = Pt(size)
+                r.font.bold = bold
+                r.font.italic = italic
+                r.font.color.rgb = color
+
+        line(Inches(1.35), Inches(1.05), "Edge-Based Single-Lead ECG Screening and\n"
+             "Multi-Label Cardiac Pathology Classification\non a Low-Power Microcontroller", 20, bold=True,
+             color=RGBColor(0xE8, 0x4E, 0x1B))
+        bar = s.shapes.add_shape(MSO_SHAPE.RECTANGLE, int(W / 2 - Inches(0.5)), Inches(2.5), Inches(1.0),
+                                 Inches(0.05))
+        bar.fill.solid()
+        bar.fill.fore_color.rgb = ACCENT
+        bar.line.fill.background()
+        line(Inches(2.62), Inches(0.4), "MTP final presentation", 14, italic=True, color=GREY)
+        line(Inches(3.25), Inches(0.75), "Lakshit Sachdeva (B23146)     ·     Nishant Nehra (B23163)\n"
+             "Bachelor of Technology in Computer Science and Engineering", 15)
+        line(Inches(4.1), Inches(0.4), "Supervisor: Dr. Varun Dutt", 15, bold=True)
+        line(Inches(4.55), Inches(0.4), "Indian Institute of Technology Mandi  ·  December 2026", 13, color=GREY)
+        return s
 
 
 def main():
     d = Deck()
 
     # 1 ------------------------------------------------------------------ title
-    s = d.prs.slides.add_slide(d.prs.slide_layouts[TITLE])
-    s.shapes.title.text = "Single-Lead ECG Screening on the RP2040"
-    s.placeholders[1].text = ("Multi-label cardiac pathology classification on a RAK11300\n"
-                              "Lakshit Sachdeva (B23146)  ·  Nishant Nehra (B23163)\nMentor: Dr. Varun Dutt")
+    s = d.title_slide()
     s.notes_slide.notes_text_frame.text = (
         "We built a complete ECG screening pipeline that runs on a low-cost microcontroller: it reads one ECG lead, "
         "checks whether the signal can be trusted, computes clinical measurements and classifies five diagnostic "
         "groups. Everything shown today is reproducible from our public repository.")
+
+    # 1b ----------------------------------------------------------------- outline
+    d.bullets("Outline", [
+        "**Motivation and hardware:** why one lead, what the device can measure",
+        "**Data and system:** PTB-XL, evaluation protocol, on-device pipeline",
+        "**1. Signals:** heartbeat detection, PR / QRS / QT, rhythm flags, quality gate",
+        "**2. Classifier:** 1D-CNN, INT8 quantisation, Lead I vs multi-lead, ablation, decisions",
+        "**3. On the device:** verification, memory, latency, RP2040-only bugs",
+        "**Key results, limitations and next steps**",
+    ], "The talk follows the data through the device: first the classical signal processing, then the neural "
+       "network, then the embedded implementation.", size=20)
 
     # 2 ------------------------------------------------------------------ motivation
     d.bullets("Why single-lead screening", [
@@ -430,6 +491,40 @@ def main():
             "One-slide summary of the engineering result. Flash total including the USB stack and test vectors is 234 "
             "KB of the 2 MB.", col_w=[2.2, 5.0], size=14, row_h=Inches(0.42))
 
+    # 21b ---------------------------------------------------------------- key results
+    s = d.slide("Key results", "Six numbers to remember. All are on held-out PTB-XL fold 10; device numbers are from "
+                "the unmodified firmware on the RP2040 emulator.")
+    cards = [("0.829", "macro AUC, deployed INT8\nCNN on Lead I"),
+             ("5,653", "parameters; equal to a\n2.5M-parameter ResNet"),
+             ("0.754", "CD AUC of Lead I QRS\n(12-lead 12SL: 0.755)"),
+             ("97.4 %", "clean windows pass the\nquality gate"),
+             ("27.7 KB", "pipeline SRAM\n(target < 30 KB)"),
+             ("~300 ms", "per 10 s window,\n~3 % of one core")]
+    cw, ch = Inches(2.85), Inches(1.75)
+    for k, (big, small) in enumerate(cards):
+        x = Inches(0.45) + (k % 3) * (cw + Inches(0.2))
+        y = TOP + Inches(0.05) + (k // 3) * (ch + Inches(0.22))
+        box = s.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, y, cw, ch)
+        box.fill.solid()
+        box.fill.fore_color.rgb = BAND
+        box.line.color.rgb = ACCENT
+        tf = box.text_frame
+        tf.word_wrap = True
+        p = tf.paragraphs[0]
+        p.alignment = PP_ALIGN.CENTER
+        r = p.add_run()
+        r.text = big
+        r.font.size = Pt(34)
+        r.font.bold = True
+        r.font.color.rgb = ACCENT
+        for part in small.split("\n"):
+            q = tf.add_paragraph()
+            q.alignment = PP_ALIGN.CENTER
+            r = q.add_run()
+            r.text = part
+            r.font.size = Pt(13)
+            r.font.color.rgb = DARK
+
     # 22 ----------------------------------------------------------------- limitations
     d.bullets("Limitations", [
         "One public dataset recorded with clinical equipment; one held-out fold",
@@ -438,7 +533,7 @@ def main():
         "Lead I QT agrees only moderately with 12SL (r = 0.52); not used for flags",
         "Lead I cannot localise infarcts: MI AUC 0.785 vs 0.867 with three leads",
         "Screening prototype: clinical use needs prospective validation and regulatory review",
-    ], size=20, notes="We list these explicitly. The biggest open question is how the gate and model behave on our own front end, "
+    ], size=17, notes="We list these explicitly. The biggest open question is how the gate and model behave on our own front end, "
        "which may have a different noise floor than PTB-XL's clinical recordings.")
 
     # 23 ----------------------------------------------------------------- next steps
@@ -454,7 +549,12 @@ def main():
     # 24 ----------------------------------------------------------------- thanks
     s = d.prs.slides.add_slide(d.prs.slide_layouts[TITLE])
     s.shapes.title.text = "Thank you"
-    s.placeholders[1].text = "Code, models and results:\ngithub.com/nishant-1-5/mtp-ecg-rak11300"
+    s.placeholders[1].text = ("With thanks to Dr. Varun Dutt, our MTP mentors\n"
+                              "Yashwant Sir and Suzal Sir, and the evaluators\n\n"
+                              "github.com/nishant-1-5/mtp-ecg-rak11300")
+    for para in s.placeholders[1].text_frame.paragraphs:
+        for run in para.runs:
+            run.font.size = Pt(16)
     s.notes_slide.notes_text_frame.text = "Questions."
 
     d.save()
