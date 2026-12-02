@@ -1,0 +1,49 @@
+% Declaration and Certificate are omitted for now (to be added by the students).
+
+\clearpage
+\frontheading{Acknowledgements}
+
+We are grateful to our supervisor, Dr.\ Varun Dutt, for his guidance, encouragement and feedback
+throughout this project, and for giving us the freedom to change direction when the hardware
+constraints required it. We thank the Indian Institute of Technology Mandi for the academic
+environment and resources that made this work possible.
+
+We also thank the creators and maintainers of the public resources this work builds on: the
+PTB-XL and PTB-XL+ datasets, the MIT-BIH Noise Stress Test Database and the PhysioNet platform,
+and the open-source TensorFlow Lite Micro, CMSIS-NN, Raspberry Pi Pico SDK and rp2040js projects.
+
+\vspace{2em}
+\begin{flushright}
+  Lakshit Sachdeva\\
+  Nishant Nehra
+\end{flushright}
+
+\clearpage
+\frontheading{Abstract}
+
+Continuous cardiac monitoring needs devices that analyse the ECG where it is recorded, because
+streaming raw signals is too expensive for low-power wearables. This project builds a complete
+screening pipeline that runs on a RAK11300 module, which pairs a Raspberry Pi RP2040
+microcontroller (two Cortex-M0+ cores, 125\,MHz, 264\,KB SRAM, no floating-point unit) with a LoRa
+radio. Its three-electrode front end (RA, LA, RL) records a single lead, Lead~I. From each
+10-second window the device detects heartbeats, measures clinical intervals, checks whether the
+signal can be trusted, flags rhythm abnormalities, and classifies the five PTB-XL diagnostic
+superclasses (normal, myocardial infarction, ST/T change, conduction disturbance, hypertrophy).
+
+All models were trained and compared on PTB-XL with its patient-disjoint split; every reported
+number is on the held-out fold~10 (2{,}158 records). The deployed 5{,}653-parameter INT8
+one-dimensional CNN reaches a macro AUC of \textbf{0.829} on Lead~I. A 2.5-million-parameter
+ResNet with self-attention trained on the same lead reaches 0.831, so model size is not the
+limiting factor. Losing Leads~II and III costs about 0.05 macro AUC for every model family, and a
+lead ablation with a fixed compact network places 12 leads at 0.881, three limb leads at 0.855 and
+Lead~I at 0.803, while halving the sampling rate to 50\,Hz costs under 0.01. Per-window
+normalisation reduced the accuracy lost to INT8 quantisation from 0.05 to under 0.001.
+
+A median-beat delineator measures PR, QRS and QT on Lead~I; its QRS duration separates conduction
+disturbances as well as a commercial 12-lead algorithm (AUC 0.754 versus 0.755). A signal-quality
+gate based on beat-to-template correlation passes 97.4\% of clean windows and rejects 82.5\% of
+windows corrupted with real electrode-motion noise at $-6$\,dB. The whole pipeline is implemented
+in heap-free C++ and TensorFlow Lite Micro and verified against the Python reference on every
+test window. Running the unmodified firmware on an RP2040 emulator, all 100 randomly chosen test
+windows match the reference end-to-end; the pipeline needs 27.7\,KB of SRAM and about 300\,ms per
+10-second window.

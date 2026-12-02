@@ -1,0 +1,216 @@
+\section{Methodology}
+\label{sec:method}
+
+\subsection{Data preparation and evaluation protocol}
+
+PTB-XL statements were mapped to the five diagnostic superclasses using the dataset's
+\code{scp_statements.csv}; records without any diagnostic superclass were removed, leaving
+21{,}388 records. Signals are the 100\,Hz version (1{,}000 samples per lead). Folds 1--9 (19{,}230
+records) are used for training and fold~10 (2{,}158 records) for testing. Fold~10 was never used
+for training, model selection, threshold fitting or tuning. Within the training folds, the last
+10\% of records serves as the validation set for early stopping and for fitting decision
+thresholds. Because 24\% of training records carry more than one superclass
+(Figure~\ref{fig:dataset}), the task is multi-label, and every model has five independent outputs.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{fig_dataset.png}
+  \caption{Class prevalence in the training and test folds, and number of superclasses per record.}
+  \label{fig:dataset}
+\end{figure}
+
+PTB-XL stores samples at 1{,}000 integer steps per millivolt, so the firmware receives exactly the
+training data as 16-bit integers; converting to integers and back is lossless.
+
+\subsection{Heartbeat detection}
+
+R peaks are detected with a Pan--Tompkins style detector~\cite{pantompkins1985}
+(Figure~\ref{fig:steps}):
+
+\begin{enumerate}
+  \item Zero-phase second-order Butterworth band-pass, 5--15\,Hz, which keeps the energy of the QRS
+    complex.
+  \item Squared first difference, which emphasises steep slopes.
+  \item Moving sum over 80\,ms (8 samples), which produces one bump per beat.
+  \item Peak selection with a minimum distance of 350\,ms and a minimum prominence of half the
+    standard deviation of the integrated signal.
+\end{enumerate}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{fig_signal_steps.png}
+  \caption{Heartbeat detection on one fold-10 window: raw Lead~I, band-passed signal, integrated
+    energy with detected peaks, and the 0.5--40\,Hz signal with refined R positions.}
+  \label{fig:steps}
+\end{figure}
+
+\subsection{Rhythm and signal features}
+
+From the RR intervals: mean, minimum, maximum and standard deviation of heart rate; mean, standard
+deviation, range and coefficient of variation of RR; SDNN, RMSSD and pNN50. Hjorth
+complexity~\cite{hjorth1970} summarises waveform shape. A Welch power spectrum~\cite{welch1967}
+(256-point Hann window, 50\% overlap) gives the fraction of power below 0.5\,Hz (baseline wander)
+and an SNR estimate. Together with the four intervals below and six amplitude statistics of the
+window, this gives 24 features for the tabular models.
+
+\subsection{Median-beat delineation of PR, QRS and QT}
+
+An audit of the original feature code showed that it measured the R wave itself (median QT 0.8\,ms,
+median PR 10\,ms) and reported the width of the energy bump as ``QRS'' (about 96\,ms for every
+class). It was replaced by the following method:
+
+\begin{enumerate}
+  \item Band-pass 0.5--40\,Hz (zero-phase) and move each detected peak to the largest deviation
+    within $\pm$80\,ms, i.e. the true R wave.
+  \item Build a \textbf{median beat} from $-300$ to $+700$\,ms around R over all beats that fit in
+    the window; at least three beats are required.
+  \item \textbf{QRS onset and offset:} starting at the steepest point on each side of R, walk
+    outwards until the absolute slope stays below 8\% (onset) or 5\% (offset) of the maximum QRS
+    slope for two consecutive samples; the edge is linearly interpolated.
+  \item \textbf{Isoelectric level:} mean of the 30\,ms before QRS onset.
+  \item \textbf{T end:} the T peak is the largest deviation from the isoelectric level between QRS
+    offset + 50\,ms and R + 0.5\,RR; T end is where the tangent at the steepest return slope meets
+    the isoelectric line.
+  \item \textbf{P onset:} the P peak is the largest deviation 40--250\,ms before QRS onset; onset is
+    where the deviation falls below half the P amplitude. If the P amplitude is below 0.03\,mV, P is
+    treated as absent and PR is reported as missing.
+  \item QTc uses Bazett's formula~\cite{bazett1920}.
+\end{enumerate}
+
+The thresholds were chosen by a grid search on 2{,}000 training windows against the GE 12SL
+measurements in PTB-XL+~\cite{strodthoff2023}; fold~10 was used only for the final validation.
+
+\subsection{Quality gate and rhythm flags}
+
+A window is marked unreliable, and the classifier is skipped, if any of these checks fails:
+peak-to-peak amplitude below 0.1\,mV (flat line); more than 1\% of samples at an ADC limit
+(saturation); fewer than four peaks or mean heart rate outside 30--220\,bpm; fewer than three beats
+usable for the median beat; baseline-wander fraction above 0.43 (the 99.5\% quantile on clean
+training windows); and \textbf{template correlation} below 0.598.
+
+Template correlation is the mean Pearson correlation between each beat and the median beat.
+Clean beats agree with their median beat; noise destroys the agreement. The threshold 0.598 is the
+2\% quantile on clean training windows, so by design about 2\% of clean windows are rejected. A
+template index was chosen because simple indices did not separate the windows PTB-XL annotates as
+noisy: SNR, baseline power and amplitude all scored an AUC of about 0.5 against those annotations.
+
+Rhythm flags use standard clinical limits: TACHY (heart rate $>$100\,bpm), BRADY ($<$60\,bpm),
+WIDE\_QRS (QRS $\geq$120\,ms) and LONG\_PR (PR $>$200\,ms). IRREGULAR uses an RR coefficient of
+variation $\geq$0.095, chosen on the training folds to maximise Youden's index for atrial
+fibrillation and flutter. AF\_SUSPECT requires IRREGULAR and an absent P wave.
+
+\subsection{Classification models}
+
+Five model families were trained with identical splits:
+
+\begin{itemize}
+  \item \textbf{XGBoost and random forest} on the tabular features (24 for Lead~I; 36 for the
+    three-lead baseline), one binary model per class.
+  \item \textbf{STFT 2D-CNN} on $16\times32$ spectrogram grids with separable 2D convolutions.
+  \item \textbf{Lightweight 1D-CNN} (Figure~\ref{fig:cnn}): a strided convolution (16 filters,
+    kernel 7, stride 2), two depthwise-separable convolution blocks (32 and 64 filters) with batch
+    normalisation and pooling, global average pooling, a 32-unit dense layer with dropout 0.3, and
+    five sigmoid outputs. 5{,}653 parameters.
+  \item \textbf{ResNet with four-head self-attention}, 2.47 million parameters, as a performance
+    ceiling that cannot be deployed.
+\end{itemize}
+
+Neural networks were trained with binary cross-entropy, Adam (learning rate $10^{-3}$, halved on
+plateau), batch size 64, up to 25 epochs, early stopping on validation macro AUC (patience 5), and
+a fixed random seed.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{fig_cnn_arch.png}
+  \caption{Architecture of the deployed 1D-CNN with output shapes and parameter counts.}
+  \label{fig:cnn}
+\end{figure}
+
+\subsection{INT8 quantisation and input normalisation}
+
+The trained CNN is converted to a fully integer TensorFlow Lite model with post-training
+quantisation~\cite{jacob2018}, using 200 training windows for calibration. With raw millivolt input,
+the quantised input range has to cover rare windows of $\pm$7\,mV, which leaves too few of the 256
+levels for normal ECG amplitudes. The Lead~I network therefore receives each window
+\emph{z-scored}, $(x - \bar{x}) / (\sigma_x + 0.001\,\text{mV})$. On the device the mean and standard
+deviation are computed from exact 64-bit integer sums of the ADC counts, and the quantised window is
+written directly into the network's input tensor. Normalisation also removes the dependence on the
+analog front end's absolute gain.
+
+\subsection{Decision thresholds}
+
+Per-class probability thresholds were chosen to maximise F1 on the validation slice of the training
+folds, which the network never trained on. A combined rule, ``CD if the CNN predicts CD or
+QRS $\geq$120\,ms'', was also evaluated on the same data; it did not improve CD F1 (0.655 versus
+0.658), so CD is decided by the CNN alone and WIDE\_QRS remains a separate flag.
+
+\subsection{Lead and sampling-rate ablation}
+
+To measure the value of each lead set independently of the deployed architecture, a compact
+separable CNN (three separable convolution layers, global average pooling, five sigmoid outputs;
+2{,}750--3{,}025 parameters depending on the number of input leads) was trained identically on
+12 leads, six limb leads (I, II, III, aVR, aVL, aVF), three limb leads (I, II, III), six chest leads
+(V1--V6) and Lead~I alone, at 100\,Hz, and on six limb leads and Lead~I at 50\,Hz. Inputs were
+z-scored per record. Logistic-regression and random-forest baselines used five summary statistics
+per lead (mean, standard deviation, minimum, maximum, energy). Each configuration was trained once
+with seed 42; 95\% confidence intervals for macro AUROC come from 1{,}000 bootstrap resamples of the
+test records.
+
+\subsection{Embedded implementation}
+
+\paragraph{Feature code.} The C++ implementation reproduces SciPy exactly where it matters: odd
+padding and initial state of \code{filtfilt}, plateau handling and the order of the distance and
+prominence rules in \code{find_peaks}, and Welch scaling. It has no dynamic memory; all scratch
+memory is one caller-owned workspace of 5{,}780\,B. A single 1{,}030-element float buffer is reused
+by both filters, the integrated signal and the FFT, instead of the roughly 18\,KB a direct port
+would need. Raw samples stay 16-bit throughout.
+
+\paragraph{Neural network.} The model runs under TensorFlow Lite Micro~\cite{david2021} with
+CMSIS-NN kernels~\cite{lai2018}, registering only the ten operators the model uses. CMSIS-NN's
+experimental dual-core mode is disabled so that the second core stays free for acquisition.
+
+\paragraph{Memory sharing.} TensorFlow Lite Micro keeps activations at the start of its memory
+arena and persistent data at the end. The pipeline is strictly sequential: features are complete
+before the network's input is written, and the outputs are copied before the next window. The
+feature workspace is therefore placed inside the activation region (Figure~\ref{fig:overlay}). At
+start-up the firmware reads the activation size from the allocator and refuses to run if the
+workspace would not fit, so a future model cannot silently break the overlay.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{fig_arena_overlay.png}
+  \caption{The feature workspace shares the activation region of the TensorFlow Lite Micro arena.}
+  \label{fig:overlay}
+\end{figure}
+
+\subsection{Verification}
+
+Every stage is compared with the previous one on real data (Figure~\ref{fig:verify}):
+
+\begin{enumerate}
+  \item C++ features (PC build of the firmware sources) against the Python reference on all
+    21{,}388 PTB-XL windows; tolerance $10^{-3}$, absolute or relative.
+  \item C++ decision logic against Python on 3{,}778 windows (all clean test windows, 1{,}600
+    noise-corrupted copies and 20 flat lines); gate bits, flags and decisions must be identical.
+  \item The firmware image, including TensorFlow Lite Micro, on the rp2040js
+    emulator~\cite{rp2040js}, on six hand-picked and 100 randomly drawn test windows; probabilities
+    must agree within one INT8 output step (1/256).
+\end{enumerate}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{fig_verification.png}
+  \caption{Verification chain from the Python reference to the emulated RP2040.}
+  \label{fig:verify}
+\end{figure}
+
+\subsection{Evaluation metrics}
+
+Classification is measured by macro AUROC (the mean over the five classes of the area under the ROC
+curve), per-class AUROC, and F1, sensitivity and specificity at the fitted thresholds. Rhythm flags
+are compared with PTB-XL rhythm statements (sinus tachycardia, sinus bradycardia, atrial
+fibrillation or flutter, first-degree AV block) and with 12SL QRS $\geq$120\,ms. Interval
+measurements are compared with 12SL by mean absolute error, bias and Pearson correlation.
+Robustness is measured by adding noise from the MIT-BIH Noise Stress Test Database at
++12, +6, 0 and $-6$\,dB; each noise record is split in half, with one half reserved for
+evaluation.

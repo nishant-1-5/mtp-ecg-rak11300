@@ -1,0 +1,41 @@
+\section{Summary and Future Work}
+\label{sec:summary}
+
+\subsection*{Summary}
+
+This project built and verified a complete single-lead ECG screening pipeline for a RAK11300
+module with a three-electrode front end. Because the hardware records Lead~I only, every model was
+retrained on Lead~I and compared with a multi-lead baseline on PTB-XL's held-out, patient-disjoint
+fold.
+
+\begin{itemize}
+  \item \textbf{Accuracy.} The deployed 5{,}653-parameter INT8 CNN reaches a macro AUC of 0.829
+    over five diagnostic superclasses, equal to a model 440 times larger on the same lead. The cost
+    of a single lead is about 0.05 macro AUC against three leads and 0.08 against twelve.
+  \item \textbf{Deployment.} Per-window normalisation made INT8 quantisation almost lossless.
+  \item \textbf{Interpretable measurements.} Median-beat delineation gives a Lead~I QRS duration
+    that identifies conduction disturbances as well as a commercial 12-lead algorithm; rhythm flags
+    report rate, irregularity and suspected atrial fibrillation.
+  \item \textbf{Self-check.} The quality gate passes 97.4\% of clean windows and rejects most
+    windows corrupted by real electrode-motion noise.
+  \item \textbf{Embedded system.} The pipeline runs in heap-free C++ and TensorFlow Lite Micro,
+    matches the Python reference on every tested window, needs 27.7\,KB of SRAM and about 300\,ms
+    per 10-second window on the RP2040.
+\end{itemize}
+
+\subsection*{Future work}
+
+\begin{itemize}
+  \item \textbf{Hardware measurement.} Flash the existing self-checking firmware on an RP2040
+    board to measure real latency, including flash-cache effects, and power consumption.
+  \item \textbf{Acquisition and calibration.} Stream samples from the analog front end, set the ADC
+    scale and limits, record data from the lab setup, and re-check the quality-gate thresholds on
+    device recordings; recalibrate or fine-tune if the noise floor differs from PTB-XL.
+  \item \textbf{Additional electrode.} The ablation shows that an LL electrode, which gives Leads
+    II and III, would add about 0.05 macro AUC.
+  \item \textbf{Algorithms.} Correct the PR bias (a threshold near 176\,ms), use a real-input FFT
+    to halve the Welch cost, and evaluate longer windows for heart-rate variability.
+  \item \textbf{Evaluation.} Cross-validation over all PTB-XL folds, confidence intervals for
+    every result, and an external dataset.
+  \item \textbf{Communication.} Transmit findings over LoRa with the on-board SX1262.
+\end{itemize}

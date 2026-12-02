@@ -1,0 +1,65 @@
+\section{Introduction}
+
+Cardiovascular disease is the leading cause of death worldwide, and many of its warning signs are
+intermittent: an arrhythmia may appear for minutes and then vanish before a patient reaches a
+clinic. The diagnostic standard, the 12-lead electrocardiogram (ECG), is recorded in a clinic with
+ten electrodes on a resting patient. It gives a detailed but momentary picture. Wearable devices
+can record continuously, but they typically measure a single lead, their signals are noisy, and
+they run on small batteries.
+
+For a wearable to be useful as a screening tool, it has to analyse the ECG on the device itself.
+Sending raw ECG to a server is expensive in energy and bandwidth, and over a low-power radio such as
+LoRa it is simply not possible: a single 10-second window at 100\,Hz is already larger than a
+typical LoRa payload. The device should send findings, not signals.
+
+\subsection*{Challenges of on-device ECG analysis}
+
+\begin{enumerate}
+  \item \textbf{One lead instead of twelve.} A three-electrode front end measures one lead. Many
+    diagnoses, such as the location of a myocardial infarction, are made by comparing leads.
+  \item \textbf{Tiny compute and memory.} A low-cost microcontroller has a few hundred kilobytes of
+    memory, a clock in the low hundreds of megahertz, and often no floating-point unit. Typical
+    deep ECG models need megabytes.
+  \item \textbf{Noisy signals.} Electrode motion, muscle activity and baseline wander corrupt
+    wearable recordings. A classifier that answers confidently on garbage is worse than no
+    classifier.
+  \item \textbf{Trust.} A clinician reviewing an alert needs interpretable findings (heart rate,
+    rhythm regularity, QRS width), not only a probability.
+\end{enumerate}
+
+This project addresses all four on a concrete device: a RAK11300 module, which combines a
+Raspberry Pi RP2040 microcontroller with an SX1262 LoRa radio, and a three-electrode front end
+using the right-arm (RA), left-arm (LA) and right-leg (RL) electrodes. This configuration records
+exactly one lead, Lead~I.
+
+\subsection*{Contributions}
+
+\begin{itemize}
+  \item \textbf{A controlled lead comparison.} Five model families (gradient boosting, random
+    forest, a spectrogram 2D-CNN, a lightweight 1D-CNN and a ResNet with self-attention) were
+    trained on Leads I--III and on Lead~I alone, on PTB-XL's patient-disjoint split. A separate
+    ablation with one fixed compact CNN measures the value of 12, 6, 3 and 1 leads and of the
+    sampling rate.
+  \item \textbf{A deployable INT8 classifier.} A 5{,}653-parameter 1D-CNN reaches a macro AUC of
+    0.829 on Lead~I, equal to a model 440 times larger. Per-window normalisation makes INT8
+    quantisation almost lossless.
+  \item \textbf{Single-lead delineation.} A median-beat method measures PR, QRS and QT on Lead~I.
+    It is validated against a commercial 12-lead algorithm (GE 12SL, from PTB-XL+).
+  \item \textbf{Self-checking and interpretable output.} A signal-quality gate rejects unreliable
+    windows, validated with real recorded noise. Rule-based rhythm flags report clinically
+    readable findings.
+  \item \textbf{A verified embedded implementation.} The pipeline is implemented in heap-free C++
+    and TensorFlow Lite Micro, verified against Python on every test window, and run unmodified on
+    an RP2040 emulator with measured memory and latency.
+\end{itemize}
+
+All code, trained models, results and figures are public at
+\url{https://github.com/nishant-1-5/mtp-ecg-rak11300}.
+
+\subsection*{Organisation of the report}
+
+Section~\ref{sec:system} describes the hardware and the system architecture.
+Section~\ref{sec:lit} reviews related work, and Section~\ref{sec:problem} states the problem and
+objectives. Section~\ref{sec:method} details the methods, from signal processing to firmware.
+Section~\ref{sec:results} presents the results, and Section~\ref{sec:summary} summarises the work
+and outlines future steps.

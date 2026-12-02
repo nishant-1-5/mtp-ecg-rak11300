@@ -1,0 +1,95 @@
+\section{System Model}
+\label{sec:system}
+
+\subsection{Target hardware}
+
+The target is a RAK11300 WisDuo module. It contains a Raspberry Pi RP2040 microcontroller and a
+Semtech SX1262 LoRa transceiver. Table~\ref{tab:hw} lists the properties that constrain the design.
+
+\begin{table}[H]
+  \centering
+  \caption{Properties of the target hardware that constrain the design.}
+  \label{tab:hw}
+  \begin{tabularx}{\textwidth}{lX}
+    \toprule
+    Property & Value and consequence \\
+    \midrule
+    CPU & 2 $\times$ Arm Cortex-M0+, 125\,MHz (Pico SDK default). One core runs the analysis; the
+      other stays free for acquisition. \\
+    SRAM & 264\,KB. We set a target of \textbf{$<$30\,KB} for the ECG pipeline, leaving room for the
+      LoRa stack, USB and both stacks. \\
+    Flash & 2\,MB external QSPI, executed in place through a 16\,KB cache. \\
+    Floating point & No FPU. Single-precision arithmetic runs in optimised routines in the boot ROM;
+      double precision must be avoided. \\
+    Radio & SX1262 LoRa: suited to small payloads, so the device transmits findings, not signals. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Electrodes and available leads}
+
+An ECG lead is the voltage difference between two electrodes. The standard limb leads are
+$\text{I} = \text{LA} - \text{RA}$, $\text{II} = \text{LL} - \text{RA}$ and
+$\text{III} = \text{LL} - \text{LA}$. The front end used here has RA, LA and RL electrodes. RL is a
+driven reference that suppresses common-mode noise; it is not part of any lead. Without a left-leg
+(LL) electrode, only Lead~I can be measured (Figure~\ref{fig:leads}). The original project design,
+which used a model trained on Leads I, II and III, could therefore not be fed by this hardware, and
+every model in this report was retrained on Lead~I.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.55\textwidth]{fig_leads.png}
+  \caption{Electrodes on the hardware and the limb leads. RA and LA give Lead~I; Leads~II and III
+    would need an LL electrode.}
+  \label{fig:leads}
+\end{figure}
+
+\subsection{On-device processing}
+
+Each 10-second window of Lead~I (1{,}000 samples at 100\,Hz, stored as 16-bit integers) passes
+through four stages (Figure~\ref{fig:pipeline}):
+
+\begin{enumerate}
+  \item \textbf{Feature extraction:} heartbeat detection, heart-rate variability, a median beat
+    and PR/QRS/QT intervals, and a spectral signal-quality estimate.
+  \item \textbf{Quality gate:} decides whether the window can be trusted. If not, the device
+    reports the window as unreliable, with the reason, and stops.
+  \item \textbf{Rhythm flags:} rule-based, interpretable findings (tachycardia, bradycardia,
+    irregular rhythm, suspected atrial fibrillation, wide QRS, long PR).
+  \item \textbf{Classifier:} the window is normalised, quantised to 8-bit integers and passed
+    through a 1D-CNN under TensorFlow Lite Micro. Five probabilities are turned into decisions
+    with per-class thresholds.
+\end{enumerate}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{fig_pipeline.png}
+  \caption{Per-window processing on the device.}
+  \label{fig:pipeline}
+\end{figure}
+
+\subsection{Software architecture}
+
+The system is developed in three layers that share one specification:
+
+\begin{itemize}
+  \item \textbf{Python reference.} Training, evaluation and the reference implementation of every
+    feature and decision (NumPy, SciPy, scikit-learn, XGBoost, TensorFlow).
+  \item \textbf{C++ firmware modules.} \code{ecg_features} (feature extraction and
+    delineation), \code{ecg_pipeline} (gate, flags, decisions) and \code{ecg_cnn}
+    (TensorFlow Lite Micro wrapper). They use C++14 without dynamic memory, and the same sources
+    build for the PC (for testing) and for the RP2040.
+  \item \textbf{Firmware images.} Built with the Raspberry Pi Pico SDK 2.2.0 and Arm GCC 15.3;
+    they embed test windows with the Python reference outputs and report PASS or FAIL themselves.
+\end{itemize}
+
+\subsection{Data sources}
+
+\begin{itemize}
+  \item \textbf{PTB-XL v1.0.3}~\cite{wagner2020}: 21{,}799 ten-second 12-lead ECGs from 18{,}869
+    patients, annotated with SCP-ECG statements and a patient-stratified ten-fold split.
+  \item \textbf{PTB-XL+}~\cite{strodthoff2023}: interval measurements by GE Marquette 12SL, used
+    only as a reference for our delineation.
+  \item \textbf{MIT-BIH Noise Stress Test Database}~\cite{moody1984}: real recordings of
+    baseline wander, electrode motion and muscle artifact, used to test the quality gate.
+\end{itemize}

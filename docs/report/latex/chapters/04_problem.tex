@@ -1,0 +1,46 @@
+\section{Problem Definition and Objective}
+\label{sec:problem}
+
+\subsection*{Problem statement}
+
+Given a 10-second, single-lead (Lead~I) ECG window sampled at 100\,Hz on a RAK11300 module, the
+device must decide whether the window is analysable and, if it is, report which of the five PTB-XL
+diagnostic superclasses are present (multi-label: NORM, MI, STTC, CD, HYP), together with
+interpretable rhythm and interval findings. All of this must run on the RP2040 within the memory
+and time budget, with outputs identical to the evaluated reference.
+
+\subsection*{Key challenges}
+
+\begin{itemize}
+  \item \textbf{Information loss.} One lead carries less spatial information than three or twelve.
+    The cost must be measured, not assumed.
+  \item \textbf{Memory.} Weights, activations, signal buffers and feature computation together must
+    fit in under 30\,KB of SRAM.
+  \item \textbf{Arithmetic.} Without an FPU, floating-point code is slow; neural-network inference
+    must use 8-bit integers without losing accuracy.
+  \item \textbf{Noise.} Wearable signals are corrupted by motion and muscle activity; the device
+    must recognise unreliable windows.
+  \item \textbf{Interpretability.} Clinicians need measurable findings, not only probabilities.
+  \item \textbf{Correctness of the port.} Results evaluated in Python must hold for the C++ and
+    TensorFlow Lite Micro code that actually runs on the chip.
+\end{itemize}
+
+\subsection*{Objectives}
+
+\begin{enumerate}
+  \item Train and compare model families on Lead~I against a multi-lead baseline, on held-out,
+    patient-disjoint test data, and quantify the value of each lead set.
+  \item Deploy an INT8 classifier whose accuracy matches its floating-point version.
+  \item Measure PR, QRS and QT on Lead~I and validate them against a commercial 12-lead reference.
+  \item Build a signal-quality gate and validate it with real recorded noise.
+  \item Implement the complete pipeline in C++ without dynamic memory, verify it against the Python
+    reference, and measure SRAM, flash and latency on the RP2040.
+  \item Keep the pipeline under 30\,KB of SRAM and well under the 10-second real-time budget.
+\end{enumerate}
+
+\subsection*{Scope}
+
+The system is a screening and monitoring prototype. It does not replace a 12-lead ECG, and
+clinical use would require prospective validation and regulatory review. The physical board was
+not available during the project; on-device behaviour was measured by running the unmodified
+firmware on an instruction-level RP2040 emulator.

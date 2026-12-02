@@ -1,0 +1,398 @@
+\section{Results}
+\label{sec:results}
+
+All results are on PTB-XL fold~10 (2{,}158 records) unless stated otherwise.
+
+\subsection{Lead~I versus three leads}
+
+Table~\ref{tab:lead} and Figure~\ref{fig:leadcmp} compare every model family on Leads I--III and on
+Lead~I alone, with identical training procedures.
+
+\begin{table}[H]
+  \centering
+  \caption{Macro AUC on fold~10 for Leads I--III and Lead~I only.}
+  \label{tab:lead}
+  \begin{tabular}{lrrr}
+    \toprule
+    Model & Leads I--III & Lead~I & Change \\
+    \midrule
+    XGBoost (tabular features) & 0.795 & 0.786 & $-0.009$ \\
+    Random forest (tabular features) & 0.786 & 0.778 & $-0.008$ \\
+    STFT 2D-CNN & 0.828 & 0.785 & $-0.043$ \\
+    1D-CNN, float32 & 0.883 & 0.830 & $-0.053$ \\
+    \textbf{1D-CNN, INT8 (deployed)} & 0.866 & \textbf{0.829} & $-0.037$ \\
+    ResNet + attention (2.47M parameters) & 0.894 & 0.831 & $-0.063$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\textwidth]{fig_lead_comparison.png}
+  \caption{Macro AUC of each model family on three leads and on Lead~I.}
+  \label{fig:leadcmp}
+\end{figure}
+
+Two observations stand out. First, with the same features, losing Leads~II and III costs about
+0.05 macro AUC in every family; the tabular models recover most of their loss once the interval
+features work (with the original, broken features they scored 0.744 and 0.732 on Lead~I). Second,
+on Lead~I the 5{,}653-parameter CNN matches the 2.47-million-parameter ResNet (0.830 versus 0.831):
+the information in a single lead, not model capacity, limits accuracy.
+
+\subsection{Per-class performance}
+
+\begin{table}[H]
+  \centering
+  \caption{Per-class AUC of the INT8 CNN on Leads I--III and Lead~I.}
+  \label{tab:perclass}
+  \begin{tabular}{lrrrrr}
+    \toprule
+    & NORM & STTC & CD & HYP & MI \\
+    \midrule
+    Leads I--III & 0.901 & 0.886 & 0.856 & 0.837 & 0.848 \\
+    Lead~I (deployed) & 0.887 & 0.870 & 0.812 & 0.791 & 0.786 \\
+    Change & $-0.014$ & $-0.016$ & $-0.044$ & $-0.046$ & $-0.062$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{fig_per_class_roc.png}
+  \caption{Per-class AUC with and without Leads~II/III, and ROC curves of the deployed model.}
+  \label{fig:roc}
+\end{figure}
+
+Normal ECGs and ST/T changes are recognised almost as well on one lead. Myocardial infarction loses
+the most, which is expected: infarcts are localised by comparing leads that view different walls of
+the heart.
+
+\subsection{Effect of input normalisation on INT8 accuracy}
+
+\begin{table}[H]
+  \centering
+  \caption{Lead~I CNN, float32 and INT8 macro AUC for different input conventions.}
+  \label{tab:int8}
+  \begin{tabular}{lrr}
+    \toprule
+    Input convention & float32 & INT8 \\
+    \midrule
+    Raw mV, 200 calibration windows & 0.832 & 0.780 \\
+    Raw mV, 1{,}000 calibration windows & 0.832 & 0.568 \\
+    Per-window mean removed, 2{,}000 calibration windows & 0.833 & 0.586 \\
+    \textbf{Per-window z-score (deployed)} & \textbf{0.830} & \textbf{0.829} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.62\textwidth]{fig_int8_normalisation.png}
+  \caption{INT8 accuracy depends on the input convention.}
+  \label{fig:int8}
+\end{figure}
+
+With raw millivolts, more calibration data made quantisation worse, because the input range grew to
+cover rare large windows. Per-window z-scoring reduces the quantisation loss from 0.05 to under
+0.001 macro AUC.
+
+\subsection{Lead and sampling-rate ablation}
+
+\begin{table}[H]
+  \centering
+  \caption{Ablation with one compact separable CNN (2{,}750--3{,}025 parameters). F1 at a fixed 0.5
+    threshold; 95\% bootstrap confidence intervals.}
+  \label{tab:ablation}
+  \small
+  \begin{tabular}{lrrlr}
+    \toprule
+    Input & Leads & Rate & Macro AUROC [95\% CI] & Macro F1 \\
+    \midrule
+    12 leads & 12 & 100\,Hz & 0.881 [0.872, 0.890] & 0.619 \\
+    Six limb leads (I, II, III, aVR, aVL, aVF) & 6 & 100\,Hz & 0.854 [0.844, 0.864] & 0.541 \\
+    Three limb leads (I, II, III) & 3 & 100\,Hz & 0.855 [0.845, 0.865] & 0.527 \\
+    Six chest leads (V1--V6) & 6 & 100\,Hz & 0.848 [0.837, 0.859] & 0.535 \\
+    Six limb leads & 6 & 50\,Hz & 0.856 [0.846, 0.867] & 0.553 \\
+    \textbf{Lead~I} & 1 & 100\,Hz & \textbf{0.803} [0.791, 0.814] & 0.410 \\
+    Lead~I & 1 & 50\,Hz & 0.794 [0.782, 0.806] & 0.415 \\
+    \midrule
+    Logistic regression, 5 statistics, Lead~I & 1 & 100\,Hz & 0.609 [0.593, 0.624] & 0.389 \\
+    Random forest, 5 statistics, Lead~I & 1 & 100\,Hz & 0.626 [0.611, 0.641] & 0.396 \\
+    Logistic regression, 5 statistics, six limb & 6 & 100\,Hz & 0.728 [0.714, 0.741] & 0.491 \\
+    Random forest, 5 statistics, six limb & 6 & 100\,Hz & 0.772 [0.759, 0.784] & 0.498 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{fig_ablation.png}
+  \caption{Lead-set ablation with a fixed compact CNN: macro AUROC with 95\% confidence intervals,
+    and per-class AUROC at 100\,Hz.}
+  \label{fig:ablation}
+\end{figure}
+
+\begin{itemize}
+  \item Going from 12 leads to Lead~I costs 0.078 macro AUROC; the confidence intervals of Lead~I
+    and every multi-lead set do not overlap.
+  \item Six limb leads perform the same as three, because aVR, aVL and aVF are linear combinations
+    of Leads I and II.
+  \item The chest leads alone are no better than the limb leads; the 12-lead advantage comes from
+    combining both views.
+  \item Halving the sampling rate to 50\,Hz costs under 0.01, so 100\,Hz is not the accuracy
+    bottleneck for classification.
+  \item Simple waveform statistics are far weaker (0.61--0.63 on Lead~I) than clinical features
+    (0.786 with XGBoost) or a CNN.
+  \item The deployed 5.7k-parameter CNN outperforms the compact ablation network on Lead~I (0.830
+    versus 0.803), which justifies its 25\,KB INT8 size against the compact model's 18\,KB.
+  \item The cheapest hardware upgrade with a measurable gain is a fourth (LL) electrode, which gives
+    the three limb leads and about +0.05 macro AUROC.
+\end{itemize}
+
+\subsection{Interval delineation}
+
+\begin{table}[H]
+  \centering
+  \caption{Lead~I intervals against GE 12SL global intervals (12 leads). ``CD AUC'' uses the
+    interval alone as a score for conduction disturbance.}
+  \label{tab:delin}
+  \small
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{lrrrrrrr}
+    \toprule
+    Interval & Coverage & Bias & MAE & $r$ & \multicolumn{3}{c}{CD AUC: ours / 12SL / old} \\
+    \midrule
+    QRS & 100\% & $-5.8$\,ms & 13.9\,ms & 0.69 & \textbf{0.754} & 0.755 & 0.483 \\
+    PR & 93.7\% & $-23.9$\,ms & 28.3\,ms & 0.67 & 0.603 & 0.610 & 0.538 \\
+    QT & 100\% & $-25.8$\,ms & 40.4\,ms & 0.52 & 0.550 & 0.556 & 0.546 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{fig_delineation.png}
+  \caption{Median beats with detected fiducial points for a normal and a wide-QRS record, and
+    agreement of Lead~I QRS duration with 12SL on fold~10.}
+  \label{fig:delin}
+\end{figure}
+
+Lead~I QRS duration separates conduction disturbances as well as the commercial 12-lead measurement.
+QRS $\geq$120\,ms occurs in 33.1\% of CD windows and 1.7\% of NORM windows (12SL: 31.7\% and 0.5\%).
+The 12SL global intervals span the earliest onset to the latest offset over all leads, so a
+single-lead measurement is expected to be shorter. PR tracks 12SL ($r = 0.67$) but reads about 24\,ms
+short, because P onset is placed at half amplitude. QT is the least reliable at 100\,Hz ($r = 0.52$)
+and is not used for any flag. Replacing the broken intervals raised the Lead~I XGBoost model from
+0.744 to 0.786 macro AUC.
+
+\subsection{Decisions and rhythm flags}
+
+\begin{table}[H]
+  \centering
+  \caption{Class decisions on gate-passed fold-10 windows, at the fitted thresholds.}
+  \label{tab:decisions}
+  \begin{tabular}{lrrrr}
+    \toprule
+    Class & Threshold & F1 & Sensitivity & Specificity \\
+    \midrule
+    NORM & 0.42 & 0.792 & 0.954 & 0.627 \\
+    STTC & 0.38 & 0.657 & 0.686 & 0.871 \\
+    CD & 0.24 & 0.589 & 0.534 & 0.919 \\
+    MI & 0.24 & 0.559 & 0.606 & 0.814 \\
+    HYP & 0.24 & 0.423 & 0.462 & 0.902 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Fitted thresholds raise macro F1 from 0.515 (flat 0.5 threshold) to 0.604.
+
+\begin{table}[H]
+  \centering
+  \caption{Rhythm and interval flags against PTB-XL statements (clean fold-10 windows).}
+  \label{tab:flags}
+  \begin{tabular}{llrrr}
+    \toprule
+    Flag & Reference & Sensitivity & Specificity & PPV \\
+    \midrule
+    TACHY (HR $>$ 100) & sinus tachycardia & 0.939 & 0.960 & 0.481 \\
+    BRADY (HR $<$ 60) & sinus bradycardia & 0.921 & 0.846 & 0.153 \\
+    IRREGULAR (RR CV $\geq$ 0.095) & AF / flutter & 0.905 & 0.868 & 0.333 \\
+    AF\_SUSPECT (irregular, no P) & AF / flutter & 0.551 & 0.991 & 0.818 \\
+    WIDE\_QRS (QRS $\geq$ 120\,ms) & 12SL QRS $\geq$ 120\,ms & 0.776 & 0.964 & 0.652 \\
+    LONG\_PR (PR $>$ 200\,ms) & 1st-degree AV block & 0.380 & 0.946 & 0.211 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{fig_rhythm_examples.png}
+  \caption{A regular sinus rhythm and a fold-10 atrial-fibrillation record with their RR
+    intervals and flags.}
+  \label{fig:rhythm}
+\end{figure}
+
+The low PPVs of TACHY and BRADY largely reflect labelling: PTB-XL codes only sinus tachycardia and
+bradycardia, so a fast atrial fibrillation counts as a false positive for TACHY. AF\_SUSPECT trades
+sensitivity for a specificity of 0.991. LONG\_PR inherits the PR bias; a threshold of about 176\,ms
+would compensate for it.
+
+\subsection{Signal quality under real noise}
+
+On clean fold-10 windows the gate passes 97.4\% (57 of 2{,}158 rejected: 47 for low template
+correlation, 14 for baseline wander, 1 for implausible rhythm). Macro AUC is 0.829 on all windows
+and 0.830 on passed windows.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{fig_quality_examples.png}
+  \caption{Template correlation on a clean window and the same window with electrode-motion noise.}
+  \label{fig:quality}
+\end{figure}
+
+\begin{table}[H]
+  \centering
+  \caption{Gate rejection and macro AUC with MIT-BIH noise added to fold~10.}
+  \label{tab:noise}
+  \begin{tabular}{lrrrr}
+    \toprule
+    Noise & SNR & Rejected & Macro AUC, all & Macro AUC, passed \\
+    \midrule
+    Baseline wander & +6\,dB & 3.1\% & 0.827 & 0.828 \\
+    Baseline wander & $-6$\,dB & 47.4\% & 0.786 & 0.801 \\
+    Electrode motion & +6\,dB & 5.6\% & 0.812 & 0.814 \\
+    Electrode motion & 0\,dB & 20.6\% & 0.765 & 0.767 \\
+    Electrode motion & $-6$\,dB & 82.5\% & 0.653 & 0.694 \\
+    Muscle artifact & +6\,dB & 3.5\% & 0.825 & 0.826 \\
+    Muscle artifact & $-6$\,dB & 43.0\% & 0.750 & 0.757 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{fig_noise_stress.png}
+  \caption{Gate rejection rate and macro AUC as noise increases.}
+  \label{fig:noise}
+\end{figure}
+
+Rejection grows with noise, and the windows the gate passes keep higher accuracy than the full set.
+The CNN tolerates baseline wander and muscle noise well; electrode motion, the typical wearable
+artifact, degrades it most, and the gate rejects it most aggressively.
+
+\subsection{Embedded implementation}
+
+\begin{table}[H]
+  \centering
+  \caption{Verification of the embedded implementation.}
+  \label{tab:parity}
+  \begin{tabular}{lr}
+    \toprule
+    Check & Result \\
+    \midrule
+    C++ features vs Python, all PTB-XL windows & 21{,}387 / 21{,}388 match \\
+    C++ gate, flags, INT8 input and decisions vs Python & 3{,}778 / 3{,}778 identical \\
+    Firmware on rp2040js, six hand-picked windows & 6 / 6 PASS \\
+    Firmware on rp2040js, 100 random fold-10 windows (incl. TFLM) & 100 / 100 PASS \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+The single feature mismatch is one R peak shifted by one sample at a floating-point tie; the
+double-precision build agrees with Python on that window.
+
+\begin{table}[H]
+  \centering
+  \caption{Measured SRAM use of the ECG pipeline.}
+  \label{tab:sram}
+  \begin{tabular}{lr}
+    \toprule
+    Item & Bytes \\
+    \midrule
+    TFLM arena incl. feature workspace (20{,}788 B used) & 21{,}504 \\
+    \quad of which activations / persistent data & 16{,}000 / 4{,}788 \\
+    Acquisition buffers (2 $\times$ 1{,}000 16-bit samples) & 4{,}000 \\
+    Peak stack & 1{,}636 \\
+    Interpreter and operator-resolver objects & 568 \\
+    \midrule
+    \textbf{Total} (33{,}488 without memory sharing) & \textbf{27{,}708} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[H]
+  \centering
+  \caption{Latency per 10-second window on the emulated RP2040 at 125\,MHz.}
+  \label{tab:latency}
+  \begin{tabular}{lr}
+    \toprule
+    Stage & Time \\
+    \midrule
+    Filtering and R-peak detection & 33.5--35.2\,ms \\
+    Delineation and template correlation & 27.4--40.0\,ms \\
+    Welch spectrum & 48.9\,ms \\
+    Hjorth and HRV & about 2\,ms \\
+    Gate, flags and INT8 input preparation & 7.2\,ms \\
+    CNN inference (TFLM, CMSIS-NN, single core) & 175.2\,ms \\
+    \midrule
+    \textbf{Whole pipeline}, clean window & \textbf{294--308\,ms} \\
+    Whole pipeline, rejected window (CNN skipped) & 118\,ms \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{fig_memory_latency.png}
+  \caption{Measured SRAM and latency of the pipeline on the emulated RP2040.}
+  \label{fig:memlat}
+\end{figure}
+
+The pipeline uses about 3\% of one core and stays under the 30\,KB SRAM target. In flash, the
+model and our code take about 43\,KB, the TensorFlow Lite Micro runtime 107\,KB, and the complete
+test image 234\,KB of 2\,MB. Compiling the runtime for size instead of speed saves 22\,KB of flash
+but makes inference 37\% slower (241\,ms), so speed was kept. The emulator counts instruction
+cycles but not flash-cache misses, so on hardware the times will be somewhat higher; they remain far
+inside the 10-second budget.
+
+Two problems appeared only when the real firmware image ran on the emulated chip. First, the
+RP2040's fast floating-point routines do not propagate NaN, so a missing PR interval came out as
+$-\infty$; NaN tests now inspect the bit pattern and NaN never enters arithmetic. Second, desktop
+TensorFlow Lite's default kernels (XNNPACK) round requantisation differently from CMSIS-NN by up to
+nine output steps; all INT8 evaluation now uses TensorFlow Lite's reference kernels, which match the
+device within one step. The headline AUC changed by less than 0.001.
+
+\subsection{Corrections to the mid-term results}
+
+\begin{table}[H]
+  \centering
+  \caption{Mid-term claims that were revised.}
+  \label{tab:corrections}
+  \begin{tabularx}{\textwidth}{XX}
+    \toprule
+    Mid-term & Finding and current result \\
+    \midrule
+    Three-lead CNN, macro AUC 0.8626 & The hardware records Lead~I only; 0.8626 was a validation-split
+      metric. Test fold: 0.866 (INT8, three leads), 0.829 (deployed, Lead~I). \\
+    ESP32 target, 520\,KB SRAM, 45\,ms inference & The device is an RP2040 (264\,KB, no FPU). Measured:
+      175\,ms CNN, 27.7\,KB pipeline SRAM. \\
+    ``Lead~I QRS $>$ 120\,ms isolates CD'' & The plot showed RR range under a QRS label. With working
+      delineation, Lead~I QRS gives CD AUC 0.754. \\
+    PR / QRS / QT features & They measured the R wave; replaced by median-beat delineation. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Limitations}
+
+\begin{enumerate}
+  \item Results come from one public dataset recorded with clinical equipment, evaluated on one
+    held-out fold; each ablation configuration was trained once.
+  \item Timing is emulated, flash-cache effects are not modelled, and power was not measured.
+  \item At 100\,Hz the QRS resolution is limited: about 4\% of windows sit at a measurement floor
+    near 58\,ms.
+  \item Lead~I QT agrees only moderately with 12SL and is not used for flags.
+  \item A single lead cannot localise infarcts; MI is the weakest class.
+  \item The system is a screening prototype; clinical use requires prospective validation and
+    regulatory review.
+\end{enumerate}

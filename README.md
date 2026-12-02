@@ -12,7 +12,8 @@ Hypertrophy (HYP).
 
 | If you want | Open |
 |---|---|
-| The report | `docs/report/mtp_report.pdf` (source: `mtp_report.md`) |
+| The report (IIT Mandi format) | `docs/report/latex/main.pdf` (LaTeX source in `docs/report/latex/`, Overleaf-ready) |
+| Earlier report draft (Markdown / Word) | `docs/report/mtp_report.pdf` |
 | The final slides | `docs/presentation/final_presentation.pptx` (speaker notes on every slide) |
 | A plain-language walkthrough of everything | `docs/project_explained.md` |
 | The deployable model | `models/lead1/model_data.h` (INT8, 25,184 B) |

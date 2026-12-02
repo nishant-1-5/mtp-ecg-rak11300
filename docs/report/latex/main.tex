@@ -1,0 +1,122 @@
+% MTP report in the IIT Mandi BTech project-report format.
+% Compile: tectonic main.tex   (or upload this folder to Overleaf, compiler pdfLaTeX)
+\documentclass[11pt,letterpaper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[letterpaper,margin=1in]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{xcolor}
+\usepackage{titlesec}
+\usepackage{tocloft}
+\usepackage{xurl}
+\usepackage[hidelinks]{hyperref}
+\setlength{\emergencystretch}{3em}
+% \code{...}: monospace that may break at / _ . (for file names and commands)
+\newcommand{\code}[1]{\path{#1}}
+
+\graphicspath{{figures/}}
+\linespread{1.25}
+\setlength{\parskip}{0.35em}
+\setlist{itemsep=0.25em,topsep=0.4em}
+\captionsetup{font=small,labelfont=bf,skip=6pt}
+
+% Every numbered section starts on a new page, as in the sample.
+\newcommand{\sectionbreak}{\clearpage}
+\titleformat{\section}{\Large\bfseries}{\thesection}{1em}{}
+\titleformat{\subsection}{\large\bfseries}{\thesubsection}{0.8em}{}
+\titleformat{\subsubsection}{\normalsize\bfseries}{\thesubsubsection}{0.8em}{}
+
+% Figures and tables numbered per section (Figure 6.1, ...).
+\usepackage{chngcntr}
+\counterwithin{figure}{section}
+\counterwithin{table}{section}
+
+% Right-aligned front-matter headings (Contents, List of Figures, ...).
+\renewcommand{\cfttoctitlefont}{\hfill\Large\bfseries}
+\renewcommand{\cftlottitlefont}{\hfill\Large\bfseries}
+\renewcommand{\cftloftitlefont}{\hfill\Large\bfseries}
+\renewcommand{\cftsecfont}{\bfseries}
+\renewcommand{\cftsecpagefont}{\bfseries}
+\setlength{\cftbeforesecskip}{0.6em}
+\newcommand{\frontheading}[1]{%
+  \begin{flushright}{\Large\bfseries #1}\end{flushright}\vspace{0.5em}%
+  \addcontentsline{toc}{section}{#1}}
+
+\newcommand{\projecttitle}{Edge-Based Single-Lead ECG Screening and Multi-Label Cardiac Pathology
+  Classification on a Low-Power Microcontroller}
+
+\begin{document}
+
+% ------------------------------------------------------------------ title page
+\begin{titlepage}
+  \begin{flushright}
+    {\LARGE\bfseries Edge-Based Single-Lead ECG Screening\\[0.4em]
+      and Multi-Label Cardiac Pathology\\[0.4em]
+      Classification on a Low-Power\\[0.4em] Microcontroller\par}
+    \vspace{3.2em}
+    {\itshape A Project Report Submitted by\par}
+    \vspace{0.8em}
+    {\Large\bfseries Lakshit Sachdeva (B23146)\par}
+    \vspace{0.4em}
+    {\Large\bfseries Nishant Nehra (B23163)\par}
+    \vspace{3.2em}
+    {\itshape in partial fulfilment of the requirements for the award of the degree of\par}
+    \vspace{0.8em}
+    {\Large\bfseries Btech\par}
+    \vspace{1.6em}
+    {\normalsize under the supervision of \textbf{Dr.\ Varun Dutt}\par}
+    \vfill
+    \includegraphics[width=0.24\textwidth]{iitmandi_logo.png}\par
+    \vspace{1.2em}
+    {\large\bfseries Indian Institute of Technology Mandi\par}
+    \vspace{0.4em}
+    {\large\bfseries Computer Science and Engineering\par}
+    \vspace{0.4em}
+    {\itshape December, 2026\par}
+  \end{flushright}
+\end{titlepage}
+
+% ------------------------------------------------------------------ front matter
+\pagenumbering{roman}
+\setcounter{page}{3}
+
+\input{chapters/00_frontmatter}
+
+\clearpage
+\tableofcontents
+\clearpage
+\listoffigures
+\vspace{2em}
+\listoftables
+
+% ------------------------------------------------------------------ main matter
+\clearpage
+\pagenumbering{arabic}
+\setcounter{page}{1}
+\begin{flushleft}{\LARGE\bfseries \projecttitle\par}\end{flushleft}
+\vspace{1em}
+\let\sectionbreakorig\sectionbreak
+\renewcommand{\sectionbreak}{}   % the first section shares the title page
+\input{chapters/01_introduction}
+\let\sectionbreak\sectionbreakorig
+\input{chapters/02_system_model}
+\input{chapters/03_literature}
+\input{chapters/04_problem}
+\input{chapters/05_methodology}
+\input{chapters/06_results}
+\input{chapters/07_summary}
+\input{chapters/08_references}
+\input{chapters/09_appendix}
+
+\end{document}

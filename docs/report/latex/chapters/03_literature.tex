@@ -1,0 +1,70 @@
+\section{Literature Survey}
+\label{sec:lit}
+
+\subsection{ECG datasets}
+
+Several public datasets were considered. The PhysioNet/Computing in Cardiology Challenge 2021
+collected about 88{,}000 recordings from several sources with more than 30 SNOMED-CT classes and
+explicitly studied reduced lead sets~\cite{reyna2021}; its breadth comes with heterogeneous sources,
+lengths and label quality. The MIT-BIH Arrhythmia Database remains the reference for beat-level
+rhythm analysis but contains only 48 two-channel half-hour recordings. The Challenge 2017 dataset
+contains 8{,}528 short single-lead recordings focused on atrial fibrillation~\cite{clifford2017}.
+PTB-XL~\cite{wagner2020} offers 21{,}799 ten-second 12-lead records from 18{,}869 patients with
+cardiologist annotations, a hierarchy that aggregates statements into five diagnostic
+superclasses, and a recommended patient-disjoint split. Because it combines multi-label diagnosis,
+a standard window length and leak-free evaluation, it was chosen for this work. PTB-XL+
+~\cite{strodthoff2023} adds machine-measured ECG features from commercial and open-source
+algorithms, which we use as an independent reference for interval measurement.
+
+\subsection{Deep learning on 12-lead ECG}
+
+Strodthoff et al.~\cite{strodthoff2021} benchmarked a range of architectures on PTB-XL. On the
+five diagnostic superclasses, the best convolutional and recurrent models reach macro AUCs of about
+0.93 using all 12 leads at 100\,Hz; residual 1D-CNNs perform among the best. In the 2021 Challenge,
+the winning entry used an ensemble of residual CNNs with attention~\cite{nejedly2021}. Such models
+have millions of parameters and need megabytes of memory for weights and activations, which is
+two to three orders of magnitude beyond a Cortex-M0+ microcontroller.
+
+\subsection{Reduced and single-lead ECG}
+
+The 2021 Challenge asked directly how much diagnostic information survives when leads are removed
+(``Will two do?'')~\cite{reyna2021}; reduced lead sets lost accuracy, but less than might be
+expected. For a single lead, Hannun et al.~\cite{hannun2019} showed that a deep network can classify
+rhythm on single-lead ambulatory patch recordings at cardiologist level, and the 2017 Challenge
+established single-lead atrial-fibrillation detection as a benchmark~\cite{clifford2017}. These works
+focus on rhythm; structural diagnoses such as infarction and hypertrophy on a single lead are much
+less studied, and that gap is one subject of this report.
+
+\subsection{Classical ECG signal processing}
+
+Pan and Tompkins~\cite{pantompkins1985} introduced real-time QRS detection by band-pass filtering,
+differentiation, squaring and moving-window integration; it remains the basis of most embedded
+detectors because it is cheap and robust. Wave delineation (onset and offset of P, QRS and T) is
+commonly done with wavelets~\cite{martinez2004} or slope and threshold rules on an averaged or
+median beat; commercial programs such as GE 12SL measure global intervals on a median beat over all
+leads. Heart-rate corrected QT uses Bazett's formula~\cite{bazett1920}; heart-rate variability
+uses time-domain statistics such as SDNN and RMSSD.
+
+\subsection{Signal quality assessment}
+
+Wearable ECG needs a decision on whether a segment is analysable. Common signal-quality indices
+compare spectral power in different bands, detect flat lines and saturation, or measure how well
+individual beats match an average beat template~\cite{orphanidou2015}. Template matching is
+attractive on a microcontroller because the template is already needed for delineation.
+
+\subsection{TinyML on microcontrollers}
+
+Depthwise-separable convolutions~\cite{howard2017} and global average pooling cut the parameters
+and operations of a CNN by roughly an order of magnitude. Integer-only quantisation~\cite{jacob2018}
+stores weights and activations as 8-bit integers, which reduces memory four-fold and suits CPUs
+without an FPU. TensorFlow Lite Micro~\cite{david2021} runs such models on microcontrollers without
+an operating system or dynamic memory, and CMSIS-NN~\cite{lai2018} provides optimised kernels for
+Arm Cortex-M cores.
+
+\subsection{Gap addressed by this work}
+
+Published work tends to optimise accuracy on 12 leads, or rhythm detection on one lead, and to
+report model size rather than a measured, verified deployment. This project combines: five-class
+diagnosis on Lead~I with an honest comparison to multi-lead input; interpretable measurements and
+a quality gate on the same device; and an embedded implementation whose outputs are checked
+against the reference on every test window.
