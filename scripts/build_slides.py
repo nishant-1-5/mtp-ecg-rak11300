@@ -295,6 +295,17 @@ def main():
             col_w=[2.2, 3.0, 2.4], size=12, row_h=Inches(0.5),
             takeaway="All three issues are fixed and the original artifacts are kept, marked, in the repository")
 
+    # 4b ----------------------------------------------------------------- timeline
+    d.figure("Project timeline", "fig_timeline.png",
+             "Mid-sem: 3-lead benchmark  ->  final: verified Lead I system on the RP2040",
+             "Before mid-sem (Aug to 12 Oct): literature review and dataset choice, the PTB-XL pipeline and first "
+             "3-lead CNN, the five-model benchmark with INT8 export, and feature engineering with correlation "
+             "analysis. After mid-sem: a hardware audit showed the device records Lead I only on an RP2040, so we "
+             "retrained every model on Lead I and fixed INT8 accuracy; rebuilt PR/QRS/QT delineation and checked it "
+             "against 12SL; ported the features to C++ with parity tests; added the quality gate, rhythm flags and "
+             "noise tests; built the RP2040 firmware with TFLM and ran it on the emulator; ran the lead and "
+             "sampling-rate ablation; and finished with the report, slides and documentation before 4 Dec.")
+
     # 5 ------------------------------------------------------------------ data
     d.split("Data: PTB-XL and two references", "fig_dataset.png", [
         "**PTB-XL v1.0.3:** 21,799 ten-second 12-lead ECGs, 18,869 patients",

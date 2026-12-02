@@ -564,7 +564,54 @@ def fig_ablation():
     save(fig, "fig_ablation.png")
 
 
+def fig_timeline():
+    """Project timeline, 1 Aug - 4 Dec 2026 (mid-semester evaluation 12 Oct, final 4 Dec)."""
+    import datetime as dt
+    import matplotlib.dates as mdates
+    D = lambda m, d: dt.date(2026, m, d)  # noqa: E731
+    rows = [  # (start, end, label, phase)
+        (D(8, 1), D(8, 17), "Literature review, dataset selection", 0),
+        (D(8, 18), D(8, 31), "PTB-XL pipeline, first 3-lead CNN", 0),
+        (D(9, 1), D(9, 21), "Five-model benchmark, INT8 export", 0),
+        (D(9, 22), D(10, 11), "Feature engineering, correlation analysis", 0),
+        (D(10, 13), D(10, 19), "Hardware audit: Lead I only, RP2040", 1),
+        (D(10, 20), D(11, 2), "Lead I retrain of all models, INT8 fix", 1),
+        (D(10, 27), D(11, 9), "PR / QRS / QT delineation vs 12SL", 1),
+        (D(11, 3), D(11, 12), "C++ feature port, parity tests", 1),
+        (D(11, 6), D(11, 16), "Quality gate, rhythm flags, noise tests", 1),
+        (D(11, 13), D(11, 25), "RP2040 firmware, TFLM, emulator runs", 1),
+        (D(11, 17), D(11, 26), "Lead / sampling-rate ablation study", 1),
+        (D(11, 22), D(12, 3), "Report, slides, documentation", 1),
+    ]
+    fig, ax = plt.subplots(figsize=(12.5, 4.9))
+    for i, (s, e, lab, ph) in enumerate(rows):
+        days = (e - s).days + 1
+        dur = f"{days} d" if days < 10 else f"{round(days / 7)} wk"
+        ax.barh(i, days, left=mdates.date2num(s), height=0.62, color=GREY if ph == 0 else BLUE, alpha=0.9)
+        ax.text(mdates.date2num(e) + 1.2, i, dur, va="center", fontsize=8.5, color="k")
+    ax.set_yticks(range(len(rows)), [r[2] for r in rows], fontsize=9)
+    ax.invert_yaxis()
+    for d, txt, col in [(D(10, 12), "Mid-sem evaluation\n12 Oct", ORANGE), (D(12, 4), "Final evaluation\n4 Dec", RED)]:
+        ax.axvline(mdates.date2num(d), color=col, lw=2)
+        ax.text(mdates.date2num(d) - 1, -0.95, txt, color=col, fontsize=8.5, weight="bold", ha="right", va="bottom")
+    ax.set_xlim(mdates.date2num(D(7, 30)), mdates.date2num(D(12, 10)))
+    ax.set_ylim(len(rows) - 0.4, -1.1)
+    ax.xaxis_date()
+    ax.xaxis.set_major_locator(mdates.MonthLocator())
+    ax.xaxis.set_minor_locator(mdates.WeekdayLocator(byweekday=0))
+    ax.xaxis.set_major_formatter(mdates.DateFormatter("%b %Y"))
+    ax.grid(axis="x", which="minor", color="#eeeeee")
+    ax.spines["left"].set_visible(False)
+    ax.tick_params(axis="y", length=0)
+    from matplotlib.patches import Patch
+    ax.legend(handles=[Patch(color=GREY, label="before mid-sem (reported at mid-term)"),
+                       Patch(color=BLUE, label="after mid-sem")], loc="lower left", fontsize=8.5, frameon=False)
+    fig.tight_layout()
+    save(fig, "fig_timeline.png")
+
+
 if __name__ == "__main__":
+    fig_timeline()
     fig_ablation()
     fig_pipeline()
     fig_lead_comparison()
